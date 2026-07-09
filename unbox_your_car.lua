@@ -4,6 +4,7 @@ local teleportEnabled = false
 local teleportCoroutine = nil
 local waitTime = 1.0
 local heightOffset = 2.0
+local isRunning = false
 
 local function findMyPlot()
     local plots = game.Workspace:FindFirstChild("Plots")
@@ -78,9 +79,9 @@ local function refreshPaths()
 end
 
 local function startTeleportLoop()
-    if teleportCoroutine then 
-        task.cancel(teleportCoroutine) 
-        teleportCoroutine = nil 
+    if teleportCoroutine then
+        task.cancel(teleportCoroutine)
+        teleportCoroutine = nil
     end
     
     local paths = refreshPaths()
@@ -88,13 +89,17 @@ local function startTeleportLoop()
         showNotification("No targets found!", "Unbox Your Car", 3)
         teleportEnabled = false
         UI.SetValue("teleport_enable", false)
+        isRunning = false
         return
     end
     
+    isRunning = true
     teleportCoroutine = task.spawn(function()
-        while teleportEnabled do
+        while teleportEnabled and isRunning do
             for _, target in ipairs(paths) do
-                if not teleportEnabled then break end
+                if not teleportEnabled or not isRunning then 
+                    break 
+                end
                 
                 local button = target.button
                 local character = LocalPlayer.Character
@@ -114,11 +119,13 @@ local function startTeleportLoop()
             end
             task.wait(0.1)
         end
+        isRunning = false
     end)
 end
 
 local function stopTeleportLoop()
     teleportEnabled = false
+    isRunning = false
     if teleportCoroutine then
         task.cancel(teleportCoroutine)
         teleportCoroutine = nil
@@ -136,17 +143,19 @@ end
 UI.AddTab("Unbox Your Car", function(tab)
     local mainSection = tab:Section("Controls", "Left")
     
-    mainSection:Toggle("teleport_enable", "Auto Collect", false, function(state)
+    mainSection:Toggle("teleport_enable", "Enable Teleport", false, function(state)
         teleportEnabled = state
         if state then
             local testPlot = findMyPlot()
             if not testPlot then
                 showNotification("Plot not found!", "Unbox Your Car", 3)
                 UI.SetValue("teleport_enable", false)
+                teleportEnabled = false
+                isRunning = false
                 return
             end
             
-            showNotification("Auto Collect Enabled", "Unbox Your Car", 2)
+            showNotification("Teleport Enabled", "Unbox Your Car", 2)
             
             local character = LocalPlayer.Character
             if not character then
@@ -154,7 +163,7 @@ UI.AddTab("Unbox Your Car", function(tab)
             end
             startTeleportLoop()
         else
-            showNotification("Auto Collect Disabled", "Unbox Your Car", 2)
+            showNotification("Teleport Disabled", "Unbox Your Car", 2)
             stopTeleportLoop()
         end
     end)
@@ -182,6 +191,7 @@ end)
 task.wait(0.2)
 UI.SetValue("teleport_enable", false)
 teleportEnabled = false
+isRunning = false
 
 showNotification("Script Loaded Successfully!", "Unbox Your Car", 2)
 
@@ -195,5 +205,28 @@ end
 
 local function cleanup()
     stopTeleportLoop()
+    isRunning = false
+    teleportEnabled = false
+    if teleportCoroutine then
+        task.cancel(teleportCoroutine)
+        teleportCoroutine = nil
+    end
     showNotification("Cleanup Complete", "Unbox Your Car", 2)
 end
+
+task.spawn(function()
+    while true do
+        task.wait(2)
+        if not teleportEnabled and teleportCoroutine then
+            task.cancel(teleportCoroutine)
+            teleportCoroutine = nil
+            isRunning = false
+        end
+        if not teleportEnabled and UI.GetValue then
+            local currentValue = UI.GetValue("teleport_enable")
+            if currentValue == true then
+                UI.SetValue("teleport_enable", false)
+            end
+        end
+    end
+end)
